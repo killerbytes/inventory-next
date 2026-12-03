@@ -2,8 +2,19 @@
 
 import bcrypt from "bcrypt";
 import { LoginCredentialsSchema } from "@/schemas/user.schema";
-import { setSessionCookie, clearSessionCookie } from "@/server/auth/session";
+import { headers } from "next/headers";
+import { clientIp, loginThrottle, retryMessage } from "@/server/auth/loginThrottle";
+import { endSession, startSession } from "@/server/auth/session";
 import { db } from "@/server/db/drizzle";
+
+/** The caller's IP, or "unknown" outside a request (scripts, tests). */
+async function requestIp(): Promise<string> {
+  try {
+    return clientIp(await headers());
+  } catch {
+    return "unknown";
+  }
+}
 
 const INVALID_CREDENTIALS = "Invalid username or password";
 
@@ -45,6 +56,13 @@ export async function loginAction(credentials: {
     };
   }
   const { username, password } = parsed.data;
+  const ip = await requestIp();
+
+  // Checked before the password, so a locked username can't keep guessing.
+  const retryAfterMs = loginThrottle.retryAfterMs(username, ip);
+  if (retryAfterMs > 0) {
+    return { success: false, error: retryMessage(retryAfterMs) };
+  }
 
   const user = await db.query.users.findFirst({
     where: (tbl, { eq, and, isNull }) =>
@@ -55,8 +73,10 @@ export async function loginAction(credentials: {
   // password; otherwise response time reveals which usernames exist.
   const passwordMatches = await bcrypt.compare(password, user?.password ?? DUMMY_HASH);
   if (!user || !passwordMatches) {
+    loginThrottle.recordFailure(username, ip);
     return { success: false, error: INVALID_CREDENTIALS };
   }
+  loginThrottle.recordSuccess(username, ip);
 
   // Checked only after the password, so this message can't be used to probe accounts.
   if (!user.isActive) {
@@ -73,7 +93,7 @@ export async function loginAction(credentials: {
     role: user.role || "USER",
   };
 
-  await setSessionCookie(sessionUser, user.password);
+  await startSession(user.id);
 
   return {
     success: true,
@@ -82,11 +102,12 @@ export async function loginAction(credentials: {
 }
 
 /**
- * Server action to invalidate and clear the authenticated user session cookie.
+ * Signs this browser out. The session is deleted on the server, so a copied
+ * cookie stops working too.
  */
 export async function logoutAction(): Promise<LogoutResult> {
   try {
-    await clearSessionCookie();
+    await endSession();
     return {
       success: true,
     };

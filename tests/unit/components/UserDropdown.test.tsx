@@ -48,7 +48,6 @@ describe("UserDropdown (Unit)", () => {
         role: "ADMIN",
       },
       isAuthenticated: true,
-      token: "dummy-token",
     });
   });
 
