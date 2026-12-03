@@ -19,6 +19,7 @@ npm test                    # unit + integration
 - Git hooks (husky): **pre-commit** runs `type-check` + `test:unit`; **pre-push** runs `npm test`. Never bypass with `--no-verify`.
 - Integration tests load `.env.test` and hard-fail unless `DB_NAME=inventory_test_db`. Never point tests at another database.
 - There is no migrations folder; schema lives in `src/server/db/schema/` and maps to existing legacy tables. Do not run `drizzle-kit push`/`generate` without asking.
+- Hand-written schema changes live in `scripts/sql/` (dated, safe to run twice). Run each one against every database, including local `inventory_test_db`, before deploying the code that needs it.
 - `tests/db/schema.sql` is a structure-only export of production; CI loads it into an empty Postgres before `test:integration`. After any production schema change, regenerate it with `npm run db:dump-schema` (read-only; needs `pg_dump` ≥ the server version) and commit it.
 
 ## Architecture & data flow
@@ -41,6 +42,13 @@ There are no API routes (`src/app/api` does not exist). Server Actions call serv
 - `page.tsx` files are `async` Server Components that call `await requirePermission(PERMISSIONS.X)` first, fetch via services, and hand data to a widget.
 - If a page must be `"use client"` (e.g. `scanner`, `price-manager`), enforce permissions in a sibling server `layout.tsx` with `requirePermission`.
 - Export `metadata` as `{ title: "<Page> | Inventory System", description }`.
+
+### Authentication (`src/server/auth/`, `sessionServer.service.ts`)
+- Database sessions. Login (`startSession`) stores a random token in the httpOnly `auth_session` cookie and only its SHA-256 hash in `Sessions`. Never store or log the raw token.
+- `getSession()` looks the hash up on every request (memoized per request with `cache`) and takes name and role from `Users`, so role changes apply on the next request. Sessions end after 7 days unused and 30 days from sign-in at most.
+- Ending a session means deleting its row: logout (`endSession`) deletes the current one; deactivating or deleting a user and changing a password call `sessionServerService.revokeForUser` (changing your own password keeps the current session). Any new way of disabling an account must revoke sessions too.
+- Failed logins are throttled in memory (`loginThrottle.ts`), which assumes a single app instance.
+- Tests sign in with `setTestSession(user)` instead of a cookie.
 
 ### Server actions (`src/server/actions/<entity>.actions.ts`)
 - File starts with `"use server"`.

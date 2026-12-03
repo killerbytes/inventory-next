@@ -1,10 +1,11 @@
 import bcrypt from "bcrypt";
 import { loginAction, logoutAction } from "@/server/actions/auth.actions";
 import { changePasswordAction } from "@/server/actions/user.actions";
+import { loginThrottle } from "@/server/auth/loginThrottle";
 import { setTestSession } from "@/server/auth/session";
 import { db } from "@/server/db/drizzle";
 import { userServerService } from "@/server/services/userServer.service";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetDatabase, setupDatabase } from "../setup";
 
 beforeAll(async () => {
@@ -14,6 +15,12 @@ beforeAll(async () => {
 beforeEach(async () => {
   await resetDatabase();
   setTestSession(null);
+  // The throttle is shared by the whole process, so no test may inherit a lock.
+  loginThrottle.reset();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe("Auth & Password Actions (Integration)", () => {
@@ -213,6 +220,81 @@ describe("Auth & Password Actions (Integration)", () => {
         newPassword,
       }),
     ).toMatchObject({ success: false, error: expect.stringMatching(/Incorrect current password|Invalid/i) });
+  });
+
+  describe("failed-login throttling", () => {
+    const password = "ValidPassword123!";
+
+    beforeEach(async () => {
+      await userServerService.create({
+        name: "Throttle Target",
+        username: "target",
+        email: "target@example.com",
+        password,
+        confirmPassword: password,
+        isActive: true,
+        role: "USER",
+      });
+    });
+
+    const failTimes = async (times: number, username = "target") => {
+      for (let i = 0; i < times; i++) {
+        expect(await loginAction({ username, password: "wrong-password" })).toEqual({
+          success: false,
+          error: "Invalid username or password",
+        });
+      }
+    };
+
+    it("refuses even the right password after 5 failures, so passwords can't be guessed in bulk", async () => {
+      // Arrange
+      await failTimes(5);
+
+      // Act
+      const result = await loginAction({ username: "target", password });
+
+      // Assert
+      expect(result).toMatchObject({
+        success: false,
+        error: expect.stringMatching(/Too many failed sign-in attempts. Try again in 15 minutes/),
+      });
+    });
+
+    it("doesn't check the password while locked", async () => {
+      // Arrange
+      await failTimes(5);
+      const compare = vi.spyOn(bcrypt, "compare");
+
+      // Act
+      await loginAction({ username: "target", password });
+
+      // Assert
+      expect(compare).not.toHaveBeenCalled();
+    });
+
+    it("counts unknown usernames the same way, so the lock can't be used to find real ones", async () => {
+      // Arrange
+      await failTimes(5, "ghost");
+
+      // Act
+      const result = await loginAction({ username: "ghost", password: "anything" });
+
+      // Assert
+      expect(result.error).toMatch(/Too many failed sign-in attempts/);
+    });
+
+    it("clears the count after a successful login", async () => {
+      // Arrange
+      await failTimes(4);
+      expect((await loginAction({ username: "target", password })).success).toBe(true);
+      await failTimes(4);
+
+      // Act
+      const result = await loginAction({ username: "target", password });
+
+      // Assert
+      expect(result.success).toBe(true);
+    });
   });
 
   it("should successfully execute logoutAction and return success", async () => {

@@ -6,7 +6,7 @@ vi.mock("@/server/auth/session", async (importOriginal) => {
   const actual = await importOriginal<typeof sessionModule>();
   return {
     ...actual,
-    clearSessionCookie: vi.fn(),
+    endSession: vi.fn(),
   };
 });
 
@@ -15,30 +15,27 @@ describe("logoutAction (Unit)", () => {
     vi.clearAllMocks();
   });
 
-  it("should successfully clear session cookie and return success: true", async () => {
+  it("ends the current session and returns success: true", async () => {
     // Arrange
-    vi.mocked(sessionModule.clearSessionCookie).mockResolvedValue(undefined);
+    vi.mocked(sessionModule.endSession).mockResolvedValue(undefined);
 
     // Act
     const result = await logoutAction();
 
     // Assert
-    expect(sessionModule.clearSessionCookie).toHaveBeenCalledTimes(1);
+    expect(sessionModule.endSession).toHaveBeenCalledTimes(1);
     expect(result).toEqual({ success: true });
   });
 
-  it("should catch errors from clearSessionCookie and return success: false with error message", async () => {
+  it("returns success: false with the message when ending the session fails", async () => {
     // Arrange
-    vi.mocked(sessionModule.clearSessionCookie).mockRejectedValue(
-      new Error("Cookie store failure")
-    );
+    vi.mocked(sessionModule.endSession).mockRejectedValue(new Error("Database unavailable"));
 
     // Act
     const result = await logoutAction();
 
     // Assert
-    expect(sessionModule.clearSessionCookie).toHaveBeenCalledTimes(1);
-    expect(result.success).toBe(false);
-    expect(result.error).toBe("Cookie store failure");
+    expect(sessionModule.endSession).toHaveBeenCalledTimes(1);
+    expect(result).toEqual({ success: false, error: "Database unavailable" });
   });
 });
