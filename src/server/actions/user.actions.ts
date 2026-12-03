@@ -9,7 +9,7 @@ import {
   UserUpdateInput,
   UserUpdateSchema,
 } from "@/schemas";
-import { setSessionCookie } from "@/server/auth/session";
+import { getSessionToken } from "@/server/auth/session";
 import { userServerService } from "@/server/services";
 import { revalidatePath } from "next/cache";
 import { createProtectedAction } from "./safeAction";
@@ -52,30 +52,14 @@ export const changePasswordAction = createProtectedAction({
       );
     }
 
-    const result = await userServerService.changePassword(
+    // Every other session of the target user ends. Changing your own password
+    // keeps this browser signed in.
+    return await userServerService.changePassword(
       targetUserId,
       data.newPassword,
       data.oldPassword,
       isAdmin && !isSelf,
+      isSelf ? await getSessionToken() : null,
     );
-
-    // The new hash invalidates every session issued under the old password, including
-    // this one; re-issue the caller's cookie so changing your own password keeps you signed in.
-    if (isSelf) {
-      const updated = await userServerService.getSessionRow(session.id);
-      if (updated) {
-        await setSessionCookie(
-          {
-            id: updated.id,
-            name: updated.name,
-            username: updated.username,
-            role: updated.role || "USER",
-          },
-          updated.password,
-        );
-      }
-    }
-
-    return result;
   },
 });

@@ -5,10 +5,8 @@ import React, { createContext, useContext, useEffect, useRef } from "react";
 import { createStore, useStore } from "zustand";
 
 export interface AuthState {
-  token: string | null;
   user: SessionUserData | null;
   isAuthenticated: boolean;
-  setToken: (token: string | null) => void;
   setUser: (user: SessionUserData | null) => void;
   logout: () => void;
 }
@@ -21,12 +19,10 @@ export type AuthStore = ReturnType<typeof createAuthStore>;
  */
 export const createAuthStore = (initProps?: Partial<AuthState>) => {
   return createStore<AuthState>()((set) => ({
-    token: initProps?.token ?? null,
     user: initProps?.user ?? null,
     isAuthenticated: initProps?.isAuthenticated ?? !!initProps?.user,
-    setToken: (token) => set({ token }),
     setUser: (user) => set({ user, isAuthenticated: !!user }),
-    logout: () => set({ token: null, user: null, isAuthenticated: false }),
+    logout: () => set({ user: null, isAuthenticated: false }),
   }));
 };
 
@@ -36,7 +32,6 @@ export const AuthContext = createContext<AuthStore | null>(null);
 
 export interface AuthProviderProps {
   user?: SessionUserData | null;
-  token?: string | null;
   fallback?: React.ReactNode;
   children: React.ReactNode;
 }
@@ -46,13 +41,12 @@ export interface AuthProviderProps {
  * Synchronously initializes the store on both SSR render and client hydration
  * using the server-supplied session user to guarantee hydration parity.
  */
-export function AuthProvider({ user, token, children }: AuthProviderProps) {
+export function AuthProvider({ user, children }: AuthProviderProps) {
   const storeRef = useRef<AuthStore | null>(null);
 
   if (!storeRef.current) {
     storeRef.current = createAuthStore({
       user: user ?? null,
-      token: token ?? null,
       isAuthenticated: !!user,
     });
   }

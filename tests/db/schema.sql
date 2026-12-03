@@ -726,6 +726,17 @@ CREATE TABLE public."SequelizeMeta" (
 );
 
 --
+-- Name: Sessions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public."Sessions" (
+    "tokenHash" character varying(64) NOT NULL,
+    "userId" integer NOT NULL,
+    "createdAt" timestamp with time zone NOT NULL,
+    "expiresAt" timestamp with time zone NOT NULL
+);
+
+--
 -- Name: StockAdjustments; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1226,6 +1237,13 @@ ALTER TABLE ONLY public."SequelizeMeta"
     ADD CONSTRAINT "SequelizeMeta_pkey" PRIMARY KEY (name);
 
 --
+-- Name: Sessions Sessions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."Sessions"
+    ADD CONSTRAINT "Sessions_pkey" PRIMARY KEY ("tokenHash");
+
+--
 -- Name: StockAdjustments StockAdjustments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1273,6 +1291,12 @@ ALTER TABLE ONLY public."VariantTypes"
 
 ALTER TABLE ONLY public."VariantValues"
     ADD CONSTRAINT "VariantValues_pkey" PRIMARY KEY (id);
+
+--
+-- Name: Sessions_userId_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "Sessions_userId_idx" ON public."Sessions" USING btree ("userId");
 
 --
 -- Name: customers_email; Type: INDEX; Schema: public; Owner: -
@@ -1576,6 +1600,13 @@ ALTER TABLE ONLY public."SalesOrderItems"
 
 ALTER TABLE ONLY public."SalesOrders"
     ADD CONSTRAINT "SalesOrders_customerId_fkey" FOREIGN KEY ("customerId") REFERENCES public."Customers"(id) ON UPDATE CASCADE ON DELETE CASCADE;
+
+--
+-- Name: Sessions Sessions_userId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."Sessions"
+    ADD CONSTRAINT "Sessions_userId_fkey" FOREIGN KEY ("userId") REFERENCES public."Users"(id) ON UPDATE CASCADE ON DELETE CASCADE;
 
 --
 -- Name: StockAdjustments StockAdjustments_combinationId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -

@@ -11,6 +11,7 @@ import { PAGINATION } from "@/constants";
 import { eq, and, isNull, ne, asc, desc, ilike, or } from "drizzle-orm";
 import "server-only";
 import { handleServiceError } from "./errorHandler";
+import { sessionServerService } from "./sessionServer.service";
 
 export interface ListUsersParams {
   q?: string | null;
@@ -41,26 +42,6 @@ export const userServerService = {
           email: true,
           role: true,
           isActive: true,
-        },
-      })) || null
-    );
-  },
-
-  /**
-   * Loads the fields needed to issue a session, including the password hash.
-   * Server-only: never return this row to the client.
-   */
-  getSessionRow: async (id: number) => {
-    return (
-      (await db.query.users.findFirst({
-        where: (tbl, { eq, and, isNull }) =>
-          and(eq(tbl.id, Number(id)), isNull(tbl.deletedAt)),
-        columns: {
-          id: true,
-          name: true,
-          username: true,
-          role: true,
-          password: true,
         },
       })) || null
     );
@@ -270,6 +251,15 @@ export const userServerService = {
         .where(eq(users.id, numId))
         .returning();
 
+      // Deactivating signs the user out everywhere. Reactivating also clears
+      // sessions, so ones from before the deactivation can't come back.
+      if (
+        validatedData.isActive !== undefined &&
+        validatedData.isActive !== user.isActive
+      ) {
+        await sessionServerService.revokeForUser(numId, null, tx);
+      }
+
       return updated;
     });
   },
@@ -284,19 +274,28 @@ export const userServerService = {
       throw new Error(`User with ID ${id} not found`);
     }
 
-    await db
-      .update(users)
-      .set({ deletedAt: new Date(), updatedAt: new Date() })
-      .where(eq(users.id, numId));
+    await db.transaction(async (tx) => {
+      await tx
+        .update(users)
+        .set({ deletedAt: new Date(), updatedAt: new Date() })
+        .where(eq(users.id, numId));
+      await sessionServerService.revokeForUser(numId, null, tx);
+    });
 
     return { success: true, message: `User ${id} deleted successfully` };
   },
 
+  /**
+   * Sets a new password and ends the user's other sessions. `keepSessionToken`
+   * is the caller's own session when users change their own password, so that
+   * browser stays signed in; an admin reset ends every session.
+   */
   changePassword: async (
     userId: number,
     newPassword: string,
     oldPassword?: string,
     isAdminReset: boolean = false,
+    keepSessionToken: string | null = null,
   ) => {
     try {
       const numUserId = Number(userId);
@@ -317,13 +316,16 @@ export const userServerService = {
         }
       }
 
-      await db
-        .update(users)
-        .set({
-          password: hashPassword(newPassword),
-          updatedAt: new Date(),
-        })
-        .where(eq(users.id, numUserId));
+      await db.transaction(async (tx) => {
+        await tx
+          .update(users)
+          .set({
+            password: hashPassword(newPassword),
+            updatedAt: new Date(),
+          })
+          .where(eq(users.id, numUserId));
+        await sessionServerService.revokeForUser(numUserId, keepSessionToken, tx);
+      });
 
       return { success: true, message: "Password updated successfully" };
     } catch (error) {
