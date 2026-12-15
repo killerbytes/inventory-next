@@ -1,9 +1,44 @@
 import { withSentryConfig } from "@sentry/nextjs/config";
+
+const isDev = process.env.NODE_ENV !== "production";
+
+// shortcut: 'unsafe-inline' scripts because Next.js inlines hydration scripts; switch to
+// per-request nonces in middleware if XSS hardening matters more than static rendering.
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  // React dev tooling needs eval; production builds do not.
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com",
+  "img-src 'self' data: blob:",
+  // Sentry events go through the same-origin /monitoring tunnel.
+  "connect-src 'self'",
+  // Sentry Replay compresses in a blob: worker.
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+
+export const securityHeaders = [
+  { key: "Content-Security-Policy", value: contentSecurityPolicy },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+  // Browsers ignore HSTS over plain HTTP; no includeSubDomains so other hosts on the domain are unaffected.
+  ...(isDev ? [] : [{ key: "Strict-Transport-Security", value: "max-age=63072000" }]),
+];
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: "standalone",
   reactStrictMode: true,
   serverExternalPackages: ["pg"],
+  async headers() {
+    return [{ source: "/:path*", headers: securityHeaders }];
+  },
   async redirects() {
     return [
       {
