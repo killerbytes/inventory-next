@@ -1,6 +1,6 @@
 import { supplierServerService } from "@/server/services/supplierServer.service";
 import { resetDatabase, setupDatabase } from "../setup";
-import { createSupplier, getConstraintFields, suppliers } from "../utils/fixtures";
+import { createSupplier, suppliers } from "../utils/fixtures";
 
 beforeAll(async () => {
   await setupDatabase();
@@ -94,18 +94,12 @@ describe("Supplier Service (Integration)", () => {
   });
 
   it("should enforce unique email constraint", async () => {
-    try {
-      await supplierServerService.create({
+    await expect(
+      supplierServerService.create({
         ...suppliers[1],
         email: suppliers[0].email,
-      });
-      throw new Error(
-        "Expected SequelizeUniqueConstraintError but no error was thrown"
-      );
-    } catch (err: any) {
-      expect(err.name).toBe("SequelizeUniqueConstraintError");
-      expect(getConstraintFields(err)).toContain("email");
-    }
+      }),
+    ).rejects.toThrow("A record with this email address already exists.");
   });
 
   it("should return empty array for non-existent product in getByProductId", async () => {

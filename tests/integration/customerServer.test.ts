@@ -1,6 +1,6 @@
 import { customerServerService } from "@/server/services/customerServer.service";
 import { resetDatabase, setupDatabase } from "../setup";
-import { createCustomer, customers, getConstraintFields } from "../utils/fixtures";
+import { createCustomer, customers } from "../utils/fixtures";
 
 beforeAll(async () => {
   await setupDatabase();
@@ -66,18 +66,12 @@ describe("Customer Service (Integration)", () => {
   });
 
   it("should enforce unique email constraint", async () => {
-    try {
-      await customerServerService.create({
+    await expect(
+      customerServerService.create({
         ...customers[1],
         email: customers[0].email,
-      });
-      throw new Error(
-        "Expected SequelizeUniqueConstraintError but no error was thrown"
-      );
-    } catch (err: any) {
-      expect(err.name).toBe("SequelizeUniqueConstraintError");
-      expect(getConstraintFields(err)).toContain("email");
-    }
+      }),
+    ).rejects.toThrow("A record with this email address already exists.");
   });
 
   it("should get a paginated list of customers", async () => {

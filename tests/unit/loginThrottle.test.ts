@@ -12,12 +12,17 @@ function setup(options: Parameters<typeof createLoginThrottle>[0] = {}) {
   let t = 1_000_000;
   const throttle = createLoginThrottle({ now: () => t, ...options });
   const fail = (times: number, user = "admin", ip = "1.1.1.1") => {
-    for (let i = 0; i < times; i++) throttle.recordFailure(user, ip);
+    for (let i = 0; i < times; i++) throttle.begin(user, ip);
+  };
+  /** A login whose password matched: counted up front like any attempt, then refunded. */
+  const succeed = (user = "admin", ip = "1.1.1.1") => {
+    throttle.begin(user, ip);
+    throttle.recordSuccess(user, ip);
   };
   const advance = (ms: number) => {
     t += ms;
   };
-  return { throttle, fail, advance };
+  return { throttle, fail, succeed, advance };
 }
 
 describe("loginThrottle", () => {
@@ -69,17 +74,17 @@ describe("loginThrottle", () => {
   });
 
   it("clears that IP's failures after a successful login", () => {
-    const { throttle, fail } = setup();
+    const { throttle, fail, succeed } = setup();
     fail(4);
-    throttle.recordSuccess("admin", "1.1.1.1");
+    succeed();
     fail(4);
     expect(throttle.retryAfterMs("admin", "1.1.1.1")).toBe(0);
   });
 
   it("keeps the username-wide count after a success, so one login doesn't reset guessing from many IPs", () => {
-    const { throttle, fail } = setup();
+    const { throttle, fail, succeed } = setup();
     for (let i = 0; i < 19; i++) fail(1, "admin", `10.0.0.${i}`);
-    throttle.recordSuccess("admin", "1.1.1.1");
+    succeed();
     fail(1, "admin", "10.0.1.1");
     expect(throttle.retryAfterMs("admin", "1.1.1.1")).toBeGreaterThan(0);
   });
@@ -89,6 +94,27 @@ describe("loginThrottle", () => {
     fail(3, "Admin");
     fail(2, " admin ");
     expect(throttle.retryAfterMs("ADMIN", "1.1.1.1")).toBeGreaterThan(0);
+  });
+
+  it("refuses the 6th of many parallel attempts, since each is counted before its password check finishes", () => {
+    const { throttle } = setup();
+    const waits = Array.from({ length: 10 }, () => throttle.begin("admin", "1.1.1.1"));
+    expect(waits.slice(0, 5)).toEqual([0, 0, 0, 0, 0]);
+    expect(waits.slice(5).every((w) => w > 0)).toBe(true);
+  });
+
+  it("doesn't count successful logins toward the username-wide lock", () => {
+    const { throttle, succeed } = setup();
+    for (let i = 0; i < 25; i++) succeed("admin", `10.0.0.${i}`);
+    expect(throttle.retryAfterMs("admin", "1.1.1.1")).toBe(0);
+  });
+
+  it("lifts the username lock when the attempt that reached it turns out to be the right password", () => {
+    const { throttle, fail } = setup();
+    for (let i = 0; i < 19; i++) fail(1, "admin", `10.0.0.${i}`);
+    throttle.begin("admin", "1.1.1.1");
+    throttle.recordSuccess("admin", "1.1.1.1");
+    expect(throttle.retryAfterMs("admin", "2.2.2.2")).toBe(0);
   });
 
   it("keeps memory bounded when many usernames fail", () => {

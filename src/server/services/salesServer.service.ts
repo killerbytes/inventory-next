@@ -4,11 +4,7 @@ import {
   isDiscountWithinLineAmount,
 } from "@/lib/compute";
 import { getMappedVariantValues } from "@/lib/mapped";
-import {
-  getBookletCode,
-  getBookletPrefix,
-  withBookletCode,
-} from "@/lib/receiptNumber";
+import { getBookletPrefix, withBookletCode } from "@/lib/receiptNumber";
 import { getNextSequence } from "@/lib/sequence";
 import { SalesOrderInput, SalesOrderItemData, SalesOrderData } from "@/schemas";
 import { db } from "@/server/db/drizzle";
@@ -453,15 +449,19 @@ const getSummary = async (
   };
 };
 
-/** Booklets are used one at a time, so the newest order tells which one is in use. */
-const getLatestReceiptNumber = async () => {
-  const [latest] = await db
-    .select({ salesOrderNumber: salesOrders.salesOrderNumber })
+/**
+ * Booklets are used in order, so the highest booklet code on any order is the one
+ * in use. The newest order would not do: an old booklet-1 receipt entered late
+ * would reset it. Orders with no code count as booklet 1.
+ */
+const getCurrentBookletCode = async () => {
+  const [row] = await db
+    .select({
+      code: sql<string | null>`max(substring(${salesOrders.salesOrderNumber} from '^[Bb]([0-9]+)-')::bigint)`,
+    })
     .from(salesOrders)
-    .where(isNull(salesOrders.deletedAt))
-    .orderBy(desc(salesOrders.id))
-    .limit(1);
-  return latest?.salesOrderNumber;
+    .where(isNull(salesOrders.deletedAt));
+  return Number(row?.code ?? 1);
 };
 
 /**
@@ -483,7 +483,8 @@ const findReceiptNumberHolder = async (
     .leftJoin(customers, eq(salesOrders.customerId, customers.id))
     .where(
       and(
-        eq(salesOrders.salesOrderNumber, receiptNumber),
+        // Case-insensitive so rows saved before codes were uppercased still count.
+        sql`upper(${salesOrders.salesOrderNumber}) = upper(${receiptNumber})`,
         excludeId ? ne(salesOrders.id, excludeId) : undefined,
       ),
     )
@@ -760,7 +761,7 @@ export const salesServerService = {
   },
 
   /** Booklet code to prefill on a new order; empty while the original booklet is in use. */
-  getReceiptPrefix: async () => getBookletPrefix(await getLatestReceiptNumber()),
+  getReceiptPrefix: async () => getBookletPrefix(await getCurrentBookletCode()),
 
   /**
    * Finds the order already holding a receipt number and suggests the number with a
@@ -773,7 +774,7 @@ export const salesServerService = {
     const existing = await findReceiptNumberHolder(receiptNumber, excludeId);
     if (!existing) return { existing: null, suggestion: null };
 
-    let code = Math.max(2, getBookletCode(await getLatestReceiptNumber()));
+    let code = Math.max(2, await getCurrentBookletCode());
     while (
       await findReceiptNumberHolder(withBookletCode(receiptNumber, code), excludeId)
     ) {

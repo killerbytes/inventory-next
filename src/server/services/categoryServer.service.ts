@@ -5,6 +5,7 @@ import {
   CategoryUpdateSchema,
 } from "@/schemas";
 import "server-only";
+import { handleServiceError } from "./errorHandler";
 import db from "@/server/db/drizzle";
 import { categories } from "@/server/db/schema";
 import { asc, eq } from "drizzle-orm";
@@ -40,16 +41,8 @@ export const categoryServerService = {
         })
         .returning();
       return created;
-    } catch (err: any) {
-      const code = err.code || err.cause?.code;
-      const detail = err.detail || err.cause?.detail;
-      if (code === "23505") {
-        const error: any = new Error("Unique constraint violation");
-        error.name = "SequelizeUniqueConstraintError";
-        error.fields = detail?.includes("name") ? ["name"] : ["id"];
-        throw error;
-      }
-      throw err;
+    } catch (err) {
+      handleServiceError(err);
     }
   },
 
@@ -69,16 +62,8 @@ export const categoryServerService = {
         .where(eq(categories.id, id))
         .returning();
       return updated;
-    } catch (err: any) {
-      const code = err.code || err.cause?.code;
-      const detail = err.detail || err.cause?.detail;
-      if (code === "23505") {
-        const error: any = new Error("Unique constraint violation");
-        error.name = "SequelizeUniqueConstraintError";
-        error.fields = detail?.includes("name") ? ["name"] : ["id"];
-        throw error;
-      }
-      throw err;
+    } catch (err) {
+      handleServiceError(err);
     }
   },
 

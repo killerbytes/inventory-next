@@ -98,4 +98,33 @@ describe("UserDropdown (Unit)", () => {
     expect(mockPush).toHaveBeenCalledWith("/login");
     expect(mockRefresh).toHaveBeenCalledTimes(1);
   });
+
+  it("stays signed in when logout fails, so a shared PC is not left with a live session that looks signed out", async () => {
+    // Arrange
+    vi.mocked(logoutAction).mockResolvedValue({ success: false, error: "DB down" });
+    const { toast } = await import("sonner");
+
+    act(() => {
+      root?.render(<UserDropdown />);
+    });
+    const trigger = container?.querySelector('[type="button"]') || container?.querySelector('div[class*="cursor-pointer"]');
+    act(() => {
+      (trigger as HTMLElement).click();
+    });
+    const signOutItem = Array.from(document.querySelectorAll('[role="menuitem"]')).find(
+      (el) => el.textContent?.includes("Sign out")
+    );
+
+    // Act
+    await act(async () => {
+      (signOutItem as HTMLElement).click();
+    });
+
+    // Assert
+    expect(toast.error).toHaveBeenCalledWith("DB down");
+    expect(useAuthStore.getState().user).not.toBeNull();
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(mockRefresh).not.toHaveBeenCalled();
+  });
 });

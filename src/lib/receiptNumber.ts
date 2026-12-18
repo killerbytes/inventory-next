@@ -8,8 +8,15 @@ const BOOKLET_CODE = /^B(\d+)-/i;
 export const getBookletCode = (receiptNumber?: string | null) =>
   Number(receiptNumber?.match(BOOKLET_CODE)?.[1] ?? 1);
 
-export const getBookletPrefix = (receiptNumber?: string | null) =>
-  receiptNumber?.match(BOOKLET_CODE)?.[0].toUpperCase() ?? "";
+/** The code to prefill for a booklet; empty for the original booklet. */
+export const getBookletPrefix = (code: number) => (code > 1 ? `B${code}-` : "");
+
+/**
+ * Trims and uppercases the booklet code, so one paper receipt can't be saved as
+ * both `b2-0001` and `B2-0001` (the unique constraint is case-sensitive).
+ */
+export const normalizeReceiptNumber = (receiptNumber: string) =>
+  receiptNumber.trim().replace(BOOKLET_CODE, (code) => code.toUpperCase());
 
 export const withBookletCode = (receiptNumber: string, code: number) =>
   `B${code}-${receiptNumber.replace(BOOKLET_CODE, "")}`;

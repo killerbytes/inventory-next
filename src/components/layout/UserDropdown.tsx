@@ -23,18 +23,16 @@ export default function UserDropdown() {
   const { setAdminPanelModalOpen, setChangePasswordModalOpen } = useUIStore();
 
   const handleLogout = async () => {
-    try {
-      const res = await logoutAction();
-      if (!res.success) {
-        toast.error(res.error || "Logout failed. Please try again.");
-      }
-    } catch (error: any) {
-      toast.error(error?.message || "Logout failed. Please try again.");
-    } finally {
-      logout();
-      router.push("/login");
-      router.refresh();
+    const res = await logoutAction();
+    // The server session and cookie are still live on failure; showing the login
+    // page would let staff walk away from a shared PC that is still signed in.
+    if (!res.success) {
+      toast.error(res.error || "Logout failed. Please try again.");
+      return;
     }
+    logout();
+    router.push("/login");
+    router.refresh();
   };
 
   const displayName = user?.name || user?.username || "";

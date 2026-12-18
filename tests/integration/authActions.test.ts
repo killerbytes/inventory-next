@@ -295,6 +295,22 @@ describe("Auth & Password Actions (Integration)", () => {
       // Assert
       expect(result.success).toBe(true);
     });
+
+    it("checks only 5 passwords when 10 guesses arrive at once, so parallel requests can't skip the lock", async () => {
+      // Arrange
+      const compare = vi.spyOn(bcrypt, "compare");
+
+      // Act
+      const results = await Promise.all(
+        Array.from({ length: 10 }, () =>
+          loginAction({ username: "target", password: "wrong-password" }),
+        ),
+      );
+
+      // Assert
+      expect(compare).toHaveBeenCalledTimes(5);
+      expect(results.filter((r) => /Too many failed sign-in attempts/.test(r.error ?? ""))).toHaveLength(5);
+    });
   });
 
   it("should successfully execute logoutAction and return success", async () => {
