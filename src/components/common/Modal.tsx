@@ -36,7 +36,7 @@ export function Modal({
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         data-testid="modal-container"
-        className={`${sizeMap[size]} max-h-[90vh] max-w-full flex flex-col ${className}`}
+        className={`${sizeMap[size]} max-w-full flex flex-col ${className}`}
       >
         <div data-testid="modal-box" className="hidden" />
         {(title || description) && (

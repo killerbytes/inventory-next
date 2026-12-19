@@ -173,7 +173,7 @@ export default function VariantTypesForm({
         </div>
       </Field>
 
-      <DialogFooter className="pt-2 flex items-center justify-between!">
+      <DialogFooter className="mt-4 pt-2 flex items-center justify-between!">
         <p>¼ ½ ¾</p>
 
         <Button type="submit" className="bg-primary text-white">

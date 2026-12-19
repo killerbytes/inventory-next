@@ -200,7 +200,7 @@ function UserForm<T extends UserUpdateInput | UserInput>({
 }) {
   return (
     <>
-      <div className="-mx-4 no-scrollbar max-h-[90vh] overflow-y-auto px-4">
+      <div>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
           <FormField
             name="name"

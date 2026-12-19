@@ -379,7 +379,7 @@ function CombinationModalContent({ product }: { product: ProductData }) {
     <>
       <form
         onSubmit={form.handleSubmit(handleBatchSubmit)}
-        className="flex-1 flex flex-col space-y-4 overflow-hidden py-2"
+        className="flex flex-col space-y-4 py-2"
       >
         <div className="space-y-2">
           <Controller
@@ -468,7 +468,7 @@ export default function CombinationModal({
           </Badge>
         </div>
       }
-      description="System user management, permission roles, and account statuses."
+      description="Manage SKUs, barcodes, and prices for each variant combination."
       isOpen={isCombinationModalOpen}
       onClose={() => setCombinationModalOpen(false)}
       size="xl"
