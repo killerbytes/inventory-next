@@ -483,12 +483,29 @@ describe("Sales Order Service (Integration)", () => {
       expect(result).toEqual({ existing: null, suggestion: null });
     });
 
-    it("carries the booklet code of the most recently created order", async () => {
+    it("carries the highest booklet code in use", async () => {
       expect(await salesServerService.getReceiptPrefix()).toBe("");
       await createOrder("0001");
       expect(await salesServerService.getReceiptPrefix()).toBe("");
       await createOrder("B2-0001");
       expect(await salesServerService.getReceiptPrefix()).toBe("B2-");
+    });
+
+    it("keeps the booklet in use when an old booklet-1 receipt is entered late", async () => {
+      await createOrder("B3-0001");
+      await createOrder("0450");
+
+      expect(await salesServerService.getReceiptPrefix()).toBe("B3-");
+      expect((await salesServerService.checkReceiptNumber("0450")).suggestion).toBe("B3-0450");
+    });
+
+    it("finds a holder whatever the case of its booklet code, so b2-0001 and B2-0001 can't both exist", async () => {
+      const existing = await createOrder("b2-0001");
+
+      const result = await salesServerService.checkReceiptNumber("B2-0001");
+
+      expect(result.existing?.id).toBe(existing!.id);
+      expect(result.suggestion).toBe("B3-0001");
     });
   });
 

@@ -66,6 +66,8 @@ export interface InventoryMovementsSummary {
 
 export interface GetMovementsInput {
   ids?: number[];
+  /** Matches the product combination name, case-insensitively. */
+  q?: string | null;
   limit?: number;
   page?: number;
   type?: string;
@@ -201,6 +203,7 @@ export const inventoryServerService = {
   getMovements: async (params: GetMovementsInput = {}) => {
     const {
       ids = [],
+      q,
       limit = 50,
       page = 1,
       type,
@@ -230,6 +233,18 @@ export const inventoryServerService = {
       conditions.push(inArray(inventoryMovements.combinationId, ids));
     }
 
+    if (q?.trim()) {
+      conditions.push(
+        inArray(
+          inventoryMovements.combinationId,
+          db
+            .select({ id: productCombinations.id })
+            .from(productCombinations)
+            .where(ilike(productCombinations.name, `%${q.trim()}%`)),
+        ),
+      );
+    }
+
     const whereClause = conditions.length ? and(...conditions) : undefined;
 
     const [countResult] = await db
@@ -244,7 +259,9 @@ export const inventoryServerService = {
       offset,
       orderBy: (tbl, { asc, desc }) => {
         const col = tbl[sort as keyof typeof tbl] || tbl.updatedAt;
-        return order.toUpperCase() === "ASC" ? asc(col) : desc(col);
+        const dir = order.toUpperCase() === "ASC" ? asc : desc;
+        // id breaks ties so rows sharing a timestamp keep the order their balances assume.
+        return [dir(col), dir(tbl.id)];
       },
       with: {
         user: {
@@ -264,37 +281,36 @@ export const inventoryServerService = {
       },
     });
 
+    // Errors propagate: a balance of 0 or a missing summary would read as real stock figures.
     const runningBalances: Record<number, number> = {};
     if (rows.length > 0) {
-      try {
-        const rowIds = rows.map((r) => r.id);
-        const comboIds = Array.from(
-          new Set(rows.map((r) => r.combinationId).filter(Boolean)),
-        );
+      const rowIds = rows.map((r) => r.id);
+      const comboIds = Array.from(
+        new Set(rows.map((r) => r.combinationId).filter(Boolean)),
+      );
 
-        const balanceResults = await db
-          .select({
-            id: sql<number>`ranked.id`,
-            balance: sql<string>`ranked.balance`,
-          })
-          .from(
-            sql`(
-              SELECT id,
-                     SUM(quantity) OVER (
-                       PARTITION BY "combinationId"
-                       ORDER BY id ASC
-                     ) as balance
-              FROM "InventoryMovements"
-              WHERE "combinationId" IN ${comboIds}
-            ) as ranked`,
-          )
-          .where(inArray(sql`ranked.id`, rowIds));
+      // Same order as the ledger's default sort (updatedAt, then id), so each balance
+      // is the stock after that row and everything listed below it.
+      const balanceResults = await db
+        .select({
+          id: sql<number>`ranked.id`,
+          balance: sql<string>`ranked.balance`,
+        })
+        .from(
+          sql`(
+            SELECT id,
+                   SUM(quantity) OVER (
+                     PARTITION BY "combinationId"
+                     ORDER BY "updatedAt" ASC, id ASC
+                   ) as balance
+            FROM "InventoryMovements"
+            WHERE "combinationId" IN ${comboIds}
+          ) as ranked`,
+        )
+        .where(inArray(sql`ranked.id`, rowIds));
 
-        for (const b of balanceResults) {
-          runningBalances[Number(b.id)] = Number(b.balance);
-        }
-      } catch {
-        // Fallback
+      for (const b of balanceResults) {
+        runningBalances[Number(b.id)] = Number(b.balance);
       }
     }
 
@@ -327,39 +343,35 @@ export const inventoryServerService = {
     let summary: InventoryMovementsSummary | undefined;
 
     if (includeSummary) {
-      try {
-        const [sumResult] = await db
-          .select({
-            inboundQuantity: sql<string>`COALESCE(SUM(CASE WHEN ${inventoryMovements.quantity} > 0 THEN ${inventoryMovements.quantity} ELSE 0 END), 0)`,
-            inboundValue: sql<string>`COALESCE(SUM(CASE WHEN ${inventoryMovements.totalCost} > 0 THEN ${inventoryMovements.totalCost} ELSE 0 END), 0)`,
-            outboundQuantity: sql<string>`COALESCE(SUM(CASE WHEN ${inventoryMovements.quantity} < 0 THEN ABS(${inventoryMovements.quantity}) ELSE 0 END), 0)`,
-            outboundValue: sql<string>`COALESCE(SUM(CASE WHEN ${inventoryMovements.totalCost} < 0 THEN ABS(${inventoryMovements.totalCost}) ELSE 0 END), 0)`,
-          })
-          .from(inventoryMovements)
-          .where(whereClause);
+      const [sumResult] = await db
+        .select({
+          inboundQuantity: sql<string>`COALESCE(SUM(CASE WHEN ${inventoryMovements.quantity} > 0 THEN ${inventoryMovements.quantity} ELSE 0 END), 0)`,
+          inboundValue: sql<string>`COALESCE(SUM(CASE WHEN ${inventoryMovements.totalCost} > 0 THEN ${inventoryMovements.totalCost} ELSE 0 END), 0)`,
+          outboundQuantity: sql<string>`COALESCE(SUM(CASE WHEN ${inventoryMovements.quantity} < 0 THEN ABS(${inventoryMovements.quantity}) ELSE 0 END), 0)`,
+          outboundValue: sql<string>`COALESCE(SUM(CASE WHEN ${inventoryMovements.totalCost} < 0 THEN ABS(${inventoryMovements.totalCost}) ELSE 0 END), 0)`,
+        })
+        .from(inventoryMovements)
+        .where(whereClause);
 
-        const inboundQty = Number(sumResult?.inboundQuantity || 0);
-        const inboundVal = Number(sumResult?.inboundValue || 0);
-        const outboundQty = Number(sumResult?.outboundQuantity || 0);
-        const outboundVal = Number(sumResult?.outboundValue || 0);
+      const inboundQty = Number(sumResult?.inboundQuantity || 0);
+      const inboundVal = Number(sumResult?.inboundValue || 0);
+      const outboundQty = Number(sumResult?.outboundQuantity || 0);
+      const outboundVal = Number(sumResult?.outboundValue || 0);
 
-        summary = {
-          inbound: {
-            quantity: inboundQty,
-            value: inboundVal,
-          },
-          outbound: {
-            quantity: outboundQty,
-            value: outboundVal,
-          },
-          net: {
-            quantity: truncateQty(inboundQty - outboundQty),
-            value: truncateQty(inboundVal - outboundVal),
-          },
-        };
-      } catch {
-        // Fallback
-      }
+      summary = {
+        inbound: {
+          quantity: inboundQty,
+          value: inboundVal,
+        },
+        outbound: {
+          quantity: outboundQty,
+          value: outboundVal,
+        },
+        net: {
+          quantity: truncateQty(inboundQty - outboundQty),
+          value: truncateQty(inboundVal - outboundVal),
+        },
+      };
     }
 
     return {

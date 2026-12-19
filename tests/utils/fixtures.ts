@@ -398,16 +398,3 @@ export async function createInvoice(
     userId
   );
 }
-
-/**
- * Extract field names from Sequelize Unique / Constraint errors.
- */
-export function getConstraintFields(err: any): string[] {
-  if (!err || !err.fields) {
-    if (err?.errors && Array.isArray(err.errors)) {
-      return err.errors.map((e: any) => e.path).filter(Boolean);
-    }
-    return [];
-  }
-  return Array.isArray(err.fields) ? err.fields : Object.keys(err.fields);
-}

@@ -1,6 +1,6 @@
 import { userServerService } from "@/server/services/userServer.service";
 import { resetDatabase, setupDatabase } from "../setup";
-import { createUser, getConstraintFields, users } from "../utils/fixtures";
+import { createUser, users } from "../utils/fixtures";
 
 beforeAll(async () => {
   await setupDatabase();
@@ -50,36 +50,24 @@ describe("User Service (Integration)", () => {
   });
 
   it("should enforce unique username constraint", async () => {
-    try {
-      await userServerService.create({
+    await expect(
+      userServerService.create({
         ...users[0],
         email: "test@email.com",
         confirmPassword: users[0].password,
-      } as any);
-      throw new Error(
-        "Expected SequelizeUniqueConstraintError but no error was thrown"
-      );
-    } catch (err: any) {
-      expect(err.name).toBe("SequelizeUniqueConstraintError");
-      expect(getConstraintFields(err)).toContain("username");
-    }
+      } as any),
+    ).rejects.toThrow("A record with this username already exists.");
   });
 
   it("should enforce unique email constraint", async () => {
-    try {
-      await userServerService.create({
+    await expect(
+      userServerService.create({
         ...users[1],
         username: "unique_charlie",
         email: users[0].email,
         confirmPassword: users[1].password,
-      } as any);
-      throw new Error(
-        "Expected SequelizeUniqueConstraintError but no error was thrown"
-      );
-    } catch (err: any) {
-      expect(err.name).toBe("SequelizeUniqueConstraintError");
-      expect(getConstraintFields(err)).toContain("email");
-    }
+      } as any),
+    ).rejects.toThrow("A record with this email address already exists.");
   });
 
   it("should get a paginated list of users", async () => {

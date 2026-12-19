@@ -2,7 +2,7 @@ import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { salesOrders } from "@/server/db/schema/salesOrders";
 import { salesOrderItems } from "@/server/db/schema/salesOrderItems";
 import { MODE_OF_PAYMENT, ORDER_STATUS } from "@/constants";
-import { isBookletCodeOnly } from "@/lib/receiptNumber";
+import { isBookletCodeOnly, normalizeReceiptNumber } from "@/lib/receiptNumber";
 import * as z from "zod";
 import { CustomerSchema } from "./customer.schema";
 import { InventorySchema } from "./inventory.schema";
@@ -56,7 +56,8 @@ export const SalesOrderBaseSchema = createInsertSchema(salesOrders, {
       })
       .refine((value) => !isBookletCodeOnly(value), {
         message: "Add the receipt number after the booklet code.",
-      }),
+      })
+      .transform(normalizeReceiptNumber),
   customerId: () =>
     z.coerce
       .number()
@@ -113,7 +114,7 @@ export const SalesOrderInputSchema = SalesOrderBaseSchema.omit({
 
 export const ReceiptNumberCheckSchema = z
   .object({
-    receiptNumber: z.string().trim().min(1).max(255),
+    receiptNumber: z.string().trim().min(1).max(255).transform(normalizeReceiptNumber),
     excludeId: z.coerce.number().int().positive().optional(),
   })
   .strict();

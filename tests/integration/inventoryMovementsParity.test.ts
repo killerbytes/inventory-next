@@ -98,6 +98,77 @@ describe("Inventory Movements & Parity Integration Tests", () => {
     expect(result.data[0].totalCost).toBeDefined();
   });
 
+  it("computes running balances in the order the ledger shows, even when a movement was recorded out of id order", async () => {
+    // Arrange: id 1 is dated after id 2, e.g. a backdated adjustment.
+    const movement = (quantity: string, updatedAt: Date) => ({
+      combinationId: combination.id,
+      userId: user.id,
+      type: INVENTORY_MOVEMENT_TYPE.IN,
+      quantity,
+      totalCost: "0",
+      referenceType: "STOCK_ADJUSTMENT",
+      referenceId: 1,
+      createdAt: updatedAt,
+      updatedAt,
+    });
+    await db.insert(inventoryMovements).values(movement("10", new Date("2026-03-02T10:00:00Z")));
+    await db.insert(inventoryMovements).values(movement("5", new Date("2026-03-01T10:00:00Z")));
+
+    // Act
+    const result = await inventoryServerService.getMovements({});
+
+    // Assert: newest first, and each balance includes everything shown below it.
+    expect(result.data.map((d: any) => [Number(d.quantity), d.runningBalance])).toEqual([
+      [10, 15],
+      [5, 5],
+    ]);
+  });
+
+  it("orders movements with the same timestamp by id, so balances read top to bottom", async () => {
+    const at = new Date("2026-03-01T10:00:00Z");
+    for (const quantity of ["10", "-3", "4"]) {
+      await db.insert(inventoryMovements).values({
+        combinationId: combination.id,
+        userId: user.id,
+        type: INVENTORY_MOVEMENT_TYPE.IN,
+        quantity,
+        totalCost: "0",
+        referenceType: "STOCK_ADJUSTMENT",
+        referenceId: 1,
+        createdAt: at,
+        updatedAt: at,
+      });
+    }
+
+    const result = await inventoryServerService.getMovements({});
+
+    expect(result.data.map((d: any) => d.runningBalance)).toEqual([11, 7, 10]);
+  });
+
+  it.each([
+    ["lowercase name", (name: string) => name.toLowerCase(), 1],
+    ["uppercase part of the name", (name: string) => name.slice(0, 3).toUpperCase(), 1],
+    ["unknown name", () => "no such product", 0],
+  ])("searches movements by the name the ledger shows: %s finds %i", async (_label, toQuery, expected) => {
+    const q = toQuery(combination.name);
+    await db.insert(inventoryMovements).values({
+      combinationId: combination.id,
+      userId: user.id,
+      type: INVENTORY_MOVEMENT_TYPE.IN,
+      quantity: "1",
+      totalCost: "0",
+      referenceType: "STOCK_ADJUSTMENT",
+      referenceId: 1,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    const result = await inventoryServerService.getMovements({ q, includeSummary: true });
+
+    expect(result.meta.total).toBe(expected);
+    expect(result.summary?.inbound.quantity).toBe(expected);
+  });
+
   it("should accurately paginate and return distinct counts in getMovements", async () => {
     for (let i = 1; i <= 5; i++) {
       await db.insert(inventoryMovements).values({

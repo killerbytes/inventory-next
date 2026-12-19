@@ -20,7 +20,7 @@ export default async function MovementsPage({
   const page = Number(params.page) || PAGINATION.PAGE;
   const limit = Number(params.limit) || PAGINATION.PAGE_SIZE;
   const status = params.status === "ALL" ? undefined : params.status;
-  const isAllTime = params.allTime === "true" || params.startDate === "ALL";
+  const isAllTime = params.allTime === "true";
   const idsParam = params.ids;
   const ids = idsParam
     ? String(idsParam)
@@ -44,18 +44,23 @@ export default async function MovementsPage({
   };
   let summary: InventoryMovementsSummary | undefined;
 
-  const result = await inventoryServerService.getMovements({
-    page,
-    limit,
-    type: status,
-    ids: ids.length > 0 ? ids : undefined,
-    startDate,
-    endDate,
-    includeSummary: true,
-  });
-  rows = result.data || [];
-  meta = result.meta;
-  summary = result.summary;
+  // A link with `ids` but no valid id (e.g. `ids=undefined`) asked for specific
+  // products; querying without the filter would show every product's ledger.
+  if (idsParam === undefined || ids.length > 0) {
+    const result = await inventoryServerService.getMovements({
+      page,
+      limit,
+      type: status,
+      q: params.q,
+      ids: ids.length > 0 ? ids : undefined,
+      startDate,
+      endDate,
+      includeSummary: true,
+    });
+    rows = result.data || [];
+    meta = result.meta;
+    summary = result.summary;
+  }
 
   return (
     <InventoryMovementsClientWidget

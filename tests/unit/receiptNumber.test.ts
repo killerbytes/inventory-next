@@ -3,20 +3,38 @@ import {
   getBookletCode,
   getBookletPrefix,
   isBookletCodeOnly,
+  normalizeReceiptNumber,
   withBookletCode,
 } from "@/lib/receiptNumber";
 import { SalesOrderInputSchema } from "@/schemas/salesOrder.schema";
 
 describe("receipt booklet codes", () => {
   it.each([
-    ["0001", 1, ""],
-    ["B2-0001", 2, "B2-"],
-    ["b12-0001", 12, "B12-"],
-    ["SO-2026-11-0001", 1, ""],
-    [null, 1, ""],
-  ])("reads %s as booklet %s with prefix '%s'", (number, code, prefix) => {
+    ["0001", 1],
+    ["B2-0001", 2],
+    ["b12-0001", 12],
+    ["SO-2026-11-0001", 1],
+    [null, 1],
+  ])("reads %s as booklet %s", (number, code) => {
     expect(getBookletCode(number)).toBe(code);
-    expect(getBookletPrefix(number)).toBe(prefix);
+  });
+
+  it.each([
+    [1, ""],
+    [2, "B2-"],
+    [12, "B12-"],
+  ])("prefills booklet %s as '%s', since the original booklet has no code", (code, prefix) => {
+    expect(getBookletPrefix(code)).toBe(prefix);
+  });
+
+  it.each([
+    ["b2-0001", "B2-0001"],
+    [" b12-0007 ", "B12-0007"],
+    ["B2-0001", "B2-0001"],
+    ["so-0001", "so-0001"],
+    ["0001", "0001"],
+  ])("normalizes %j to %j so one paper receipt can't be saved under two spellings", (number, expected) => {
+    expect(normalizeReceiptNumber(number)).toBe(expected);
   });
 
   it.each([
@@ -60,5 +78,15 @@ describe("SalesOrderInputSchema receipt number", () => {
     const res = SalesOrderInputSchema.safeParse(order(" B2-0001 "));
 
     expect(res.data?.salesOrderNumber).toBe("B2-0001");
+  });
+
+  it("uppercases the booklet code so b2-0001 can't sit beside B2-0001", () => {
+    const res = SalesOrderInputSchema.safeParse(order("b2-0001"));
+
+    expect(res.data?.salesOrderNumber).toBe("B2-0001");
+  });
+
+  it("rejects a lowercase booklet code with no number", () => {
+    expect(SalesOrderInputSchema.safeParse(order("b2-")).success).toBe(false);
   });
 });

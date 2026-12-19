@@ -96,17 +96,7 @@ export const productServerService = {
           ),
       });
       if (existing) {
-        const err: any = new Error("Validation error");
-        err.name = "SequelizeUniqueConstraintError";
-        err.errors = [
-          { message: "name must be unique", path: "name" },
-          { message: "baseUnit must be unique", path: "baseUnit" },
-        ];
-        err.fields = {
-          name: validatedData.name,
-          baseUnit: validatedData.baseUnit || "PCS",
-        };
-        throw err;
+        throw new Error("A product with this name and unit already exists.");
       }
 
       const categoryId = validatedData.categoryId
@@ -162,14 +152,7 @@ export const productServerService = {
             ),
         });
         if (existing) {
-          const err: any = new Error("Validation error");
-          err.name = "SequelizeUniqueConstraintError";
-          err.errors = [
-            { message: "name must be unique", path: "name" },
-            { message: "baseUnit must be unique", path: "baseUnit" },
-          ];
-          err.fields = { name: targetName, baseUnit: targetBaseUnit };
-          throw err;
+          throw new Error("A product with this name and unit already exists.");
         }
       }
 

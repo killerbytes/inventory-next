@@ -198,6 +198,17 @@ describe("SalesOrderModal receipt number", () => {
     expect(input().value).toBe("0042");
   });
 
+  it("replaces a stale booklet code left in a local draft with the current one", async () => {
+    vi.mocked(getReceiptPrefixAction).mockResolvedValue({ success: true, data: "B3-" });
+    saveDraft(DRAFT_STORAGE_KEYS.SALES_ORDER, {
+      salesOrderNumber: "B2-",
+      salesOrderItems: [],
+    });
+    await open();
+
+    expect(input().value).toBe("B3-");
+  });
+
   it("does not prefill a saved draft and excludes it from its own check", async () => {
     const draft = {
       id: 55,

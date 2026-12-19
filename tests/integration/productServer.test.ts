@@ -6,7 +6,6 @@ import {
   createCategory,
   createCombination,
   createVariantType,
-  getConstraintFields,
   products,
 } from "../utils/fixtures";
 
@@ -83,20 +82,11 @@ describe("Product Service (Integration)", () => {
   it("should enforce unique name and unit constraint", async () => {
     await productServerService.create(products[0]);
 
-    try {
-      await productServerService.create({
+    await expect(
+      productServerService.create({
         ...products[0],
-      });
-      throw new Error(
-        "Expected SequelizeUniqueConstraintError but no error was thrown"
-      );
-    } catch (err: any) {
-      expect(err.name).toBe("SequelizeUniqueConstraintError");
-      expect(getConstraintFields(err)).toContain("name");
-      expect(getConstraintFields(err)).toEqual(
-        expect.arrayContaining(["name", "baseUnit"])
-      );
-    }
+      }),
+    ).rejects.toThrow("A product with this name and unit already exists.");
   });
 
 

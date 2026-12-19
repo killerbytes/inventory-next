@@ -1,6 +1,6 @@
 import { categoryServerService } from "@/server/services/categoryServer.service";
 import { resetDatabase, setupDatabase } from "../setup";
-import { categories, createCategory, getConstraintFields } from "../utils/fixtures";
+import { categories, createCategory } from "../utils/fixtures";
 
 beforeAll(async () => {
   await setupDatabase();
@@ -55,18 +55,12 @@ describe("Category Service (Integration)", () => {
   });
 
   it("should enforce unique name constraint", async () => {
-    try {
-      await categoryServerService.create({
+    await expect(
+      categoryServerService.create({
         ...categories[1],
         name: categories[0].name,
-      });
-      throw new Error(
-        "Expected SequelizeUniqueConstraintError but no error was thrown"
-      );
-    } catch (err: any) {
-      expect(err.name).toBe("SequelizeUniqueConstraintError");
-      expect(getConstraintFields(err)).toContain("name");
-    }
+      }),
+    ).rejects.toThrow("A record with this name already exists.");
   });
 
   it("should update a category's sort order", async () => {
@@ -87,15 +81,9 @@ describe("Category Service (Integration)", () => {
   });
 
   it("should enforce unique name constraint on update", async () => {
-    try {
-      await categoryServerService.update(1, { name: categories[1].name });
-      throw new Error(
-        "Expected SequelizeUniqueConstraintError but no error was thrown"
-      );
-    } catch (err: any) {
-      expect(err.name).toBe("SequelizeUniqueConstraintError");
-      expect(getConstraintFields(err)).toContain("name");
-    }
+    await expect(
+      categoryServerService.update(1, { name: categories[1].name }),
+    ).rejects.toThrow("A record with this name already exists.");
   });
 
   it("should create and fetch a category with parent", async () => {
