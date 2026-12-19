@@ -58,8 +58,9 @@ export async function loginAction(credentials: {
   const { username, password } = parsed.data;
   const ip = await requestIp();
 
-  // Checked before the password, so a locked username can't keep guessing.
-  const retryAfterMs = loginThrottle.retryAfterMs(username, ip);
+  // Checked and counted before the password, so a locked username can't keep
+  // guessing and parallel requests can't all slip past the check.
+  const retryAfterMs = loginThrottle.begin(username, ip);
   if (retryAfterMs > 0) {
     return { success: false, error: retryMessage(retryAfterMs) };
   }
@@ -73,7 +74,6 @@ export async function loginAction(credentials: {
   // password; otherwise response time reveals which usernames exist.
   const passwordMatches = await bcrypt.compare(password, user?.password ?? DUMMY_HASH);
   if (!user || !passwordMatches) {
-    loginThrottle.recordFailure(username, ip);
     return { success: false, error: INVALID_CREDENTIALS };
   }
   loginThrottle.recordSuccess(username, ip);

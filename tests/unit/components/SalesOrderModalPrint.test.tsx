@@ -188,4 +188,34 @@ describe("SalesOrderModal Quotation Print", () => {
     const stored = JSON.parse(sessionStorage.getItem("quotation_print_data")!);
     expect(stored.salesOrderNumber).toMatch(/^QT-/);
   });
+
+  it("prints a quotation total that subtracts line discounts, matching its lines and the saved order", async () => {
+    await act(async () => {
+      root?.render(<SalesOrderModal customers={mockCustomers} />);
+    });
+    await act(async () => {
+      (document.body.querySelector("button[data-testid='mock-select-product']") as HTMLButtonElement).click();
+    });
+    const type = (name: string, value: string) => {
+      const input = document.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      setter.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      // NumberInput debounces changes and flushes them on blur.
+      input.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    };
+    await act(async () => {
+      type("salesOrderItems.0.quantity", "4");
+      type("salesOrderItems.0.discount", "100");
+    });
+
+    await act(async () => {
+      (document.body.querySelector("button[data-testid='print-order-btn']") as HTMLButtonElement).click();
+    });
+
+    // 4 x 250 - 100 discount
+    const stored = JSON.parse(sessionStorage.getItem("quotation_print_data")!);
+    expect(stored.salesOrderItems[0].totalAmount).toBe(900);
+    expect(stored.totalAmount).toBe(900);
+  });
 });

@@ -170,6 +170,21 @@ describe("InventoryMovementsClientWidget Alignment Tests", () => {
     expect(soLink).toBeDefined();
   });
 
+  it("shows a movement without a product as plain text instead of linking to product 1", async () => {
+    const orphan = { ...sampleMovements[0], id: 3, combination: null };
+    await act(async () => {
+      root?.render(
+        <InventoryMovementsClientWidget
+          initialMovements={[orphan]}
+          meta={{ total: 1, totalPages: 1, currentPage: 1 }}
+        />,
+      );
+    });
+
+    const hrefs = Array.from(container?.querySelectorAll("a") || []).map((a) => a.getAttribute("href"));
+    expect(hrefs.filter((h) => h?.startsWith("/products/"))).toEqual([]);
+  });
+
   it("disables row styling when combination is deleted", async () => {
     await act(async () => {
       root?.render(

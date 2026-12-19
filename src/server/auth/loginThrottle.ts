@@ -82,19 +82,31 @@ export function createLoginThrottle(options: LoginThrottleOptions = {}) {
     }
   };
 
-  return {
-    /** Milliseconds until this username may try again from this IP; 0 when allowed. */
-    retryAfterMs(username: string, ip: string): number {
-      const t = now();
-      let wait = 0;
-      for (const [key] of keysFor(username, ip)) {
-        const entry = live(key, t);
-        if (entry?.lockedUntil) wait = Math.max(wait, entry.lockedUntil - t);
-      }
-      return wait;
-    },
+  /** Milliseconds until this username may try again from this IP; 0 when allowed. */
+  const retryAfterMs = (username: string, ip: string): number => {
+    const t = now();
+    let wait = 0;
+    for (const [key] of keysFor(username, ip)) {
+      const entry = live(key, t);
+      if (entry?.lockedUntil) wait = Math.max(wait, entry.lockedUntil - t);
+    }
+    return wait;
+  };
 
-    recordFailure(username: string, ip: string): void {
+  return {
+    retryAfterMs,
+
+    /**
+     * Call before checking the password. Returns the wait when locked (nothing
+     * is counted); otherwise counts the attempt as a failure and returns 0.
+     * Counting up front, with no `await` between check and count, is what stops
+     * parallel requests from all passing the check before any failure is
+     * recorded. A matching password is refunded by `recordSuccess`.
+     */
+    begin(username: string, ip: string): number {
+      const wait = retryAfterMs(username, ip);
+      if (wait > 0) return wait;
+
       const t = now();
       for (const [key, max] of keysFor(username, ip)) {
         const entry = live(key, t) ?? { failures: 0, firstFailureAt: t, lockedUntil: 0 };
@@ -103,15 +115,24 @@ export function createLoginThrottle(options: LoginThrottleOptions = {}) {
         entries.set(key, entry);
       }
       prune(t);
+      return 0;
     },
 
     /**
-     * Clears this IP's failures for the username. The username-wide count is
-     * left to expire, so logging in from one place doesn't reset guessing
-     * spread across many IPs.
+     * After `begin`, when the password matched: clears this IP's failures for
+     * the username, and takes this attempt back off the username-wide count.
+     * The rest of that count is left to expire, so logging in from one place
+     * doesn't reset guessing spread across many IPs.
      */
     recordSuccess(username: string, ip: string): void {
-      entries.delete(keysFor(username, ip)[0][0]);
+      const [[clientKey], [userKey, maxPerUser]] = keysFor(username, ip);
+      entries.delete(clientKey);
+
+      const entry = live(userKey, now());
+      if (!entry) return;
+      entry.failures -= 1;
+      if (entry.failures <= 0) entries.delete(userKey);
+      else if (entry.failures < maxPerUser) entry.lockedUntil = 0;
     },
 
     /** For tests. */

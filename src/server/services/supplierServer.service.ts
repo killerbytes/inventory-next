@@ -5,6 +5,7 @@ import {
   SupplierUpdateSchema,
 } from "@/schemas";
 import "server-only";
+import { handleServiceError } from "./errorHandler";
 import db from "@/server/db/drizzle";
 import { goodReceipts, suppliers } from "@/server/db/schema";
 import { and, asc, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
@@ -170,16 +171,8 @@ export const supplierServerService = {
         })
         .returning();
       return supplier;
-    } catch (err: any) {
-      const code = err.code || err.cause?.code;
-      const detail = err.detail || err.cause?.detail;
-      if (code === "23505") {
-        const error: any = new Error("Unique constraint violation");
-        error.name = "SequelizeUniqueConstraintError";
-        error.fields = detail?.includes("email") ? ["email"] : ["name"];
-        throw error;
-      }
-      throw err;
+    } catch (err) {
+      handleServiceError(err);
     }
   },
 

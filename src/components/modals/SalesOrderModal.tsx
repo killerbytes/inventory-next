@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
 import { clearDraft, DRAFT_STORAGE_KEYS, loadDraft } from "@/lib/draftStorage";
 import { isBookletCodeOnly } from "@/lib/receiptNumber";
+import { getTotalAmount } from "@/lib/compute";
 import { formatCurrency } from "@/lib/utils";
 import { format } from "date-fns";
 import {
@@ -255,9 +256,17 @@ function SalesOrderModalContent({ customers }: { customers: CustomerData[] }) {
       }
     }
 
-    /** Runs after the draft load, whose form.reset would otherwise wipe the prefix. */
+    /**
+     * Runs after the draft load, whose form.reset would otherwise wipe the prefix.
+     * A local draft holding only a booklet code gets the current one, since the
+     * booklet may have changed since the draft was saved.
+     */
+    const isUntyped = () => {
+      const number = form.getValues("salesOrderNumber");
+      return !number || isBookletCodeOnly(number);
+    };
     async function prefillBookletCode() {
-      if (!isMounted || initialOrder || form.getValues("salesOrderNumber")) return;
+      if (!isMounted || initialOrder || !isUntyped()) return;
       try {
         const res = await getReceiptPrefixAction();
         if (!isMounted) return;
@@ -266,7 +275,7 @@ function SalesOrderModalContent({ customers }: { customers: CustomerData[] }) {
           return;
         }
         // Staff may have started typing while the prefix was loading.
-        if (res.data && !form.getValues("salesOrderNumber")) {
+        if (res.data && isUntyped()) {
           form.setValue("salesOrderNumber", res.data);
         }
       } catch {
@@ -567,9 +576,15 @@ function SalesOrderModalContent({ customers }: { customers: CustomerData[] }) {
     name: "salesOrderItems",
   });
 
-  const salesOrderTotal = footerValues.reduce((acc, item) => {
-    return acc + (item?.quantity || 0) * (item?.combination?.price || 0);
-  }, 0);
+  // Same formula the server saves (price x qty - discount), so the footer and a
+  // printed quotation match the order once it's saved.
+  const salesOrderTotal = getTotalAmount(
+    footerValues.map((item) => ({
+      purchasePrice: Number(item?.combination?.price ?? 0),
+      quantity: Number(item?.quantity || 0),
+      discount: Number(item?.discount || 0),
+    })),
+  );
 
   const handlePrintQuotation = () => {
     const values = form.getValues();

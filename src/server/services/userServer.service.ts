@@ -139,13 +139,7 @@ export const userServerService = {
             and(eq(tbl.username, validatedData.username), isNull(tbl.deletedAt)),
         });
         if (existingUsername) {
-          const err: any = new Error("Validation error");
-          err.name = "SequelizeUniqueConstraintError";
-          err.errors = [
-            { message: "username must be unique", path: "username" },
-          ];
-          err.fields = { username: validatedData.username };
-          throw err;
+          throw new Error("A record with this username already exists.");
         }
       }
 
@@ -155,11 +149,7 @@ export const userServerService = {
             and(eq(tbl.email, validatedData.email!), isNull(tbl.deletedAt)),
         });
         if (existingEmail) {
-          const err: any = new Error("Validation error");
-          err.name = "SequelizeUniqueConstraintError";
-          err.errors = [{ message: "email must be unique", path: "email" }];
-          err.fields = { email: validatedData.email };
-          throw err;
+          throw new Error("A record with this email address already exists.");
         }
       }
 
@@ -207,13 +197,7 @@ export const userServerService = {
             ),
         });
         if (existingUsername) {
-          const err: any = new Error("Validation error");
-          err.name = "SequelizeUniqueConstraintError";
-          err.errors = [
-            { message: "username must be unique", path: "username" },
-          ];
-          err.fields = { username: validatedData.username };
-          throw err;
+          throw new Error("A record with this username already exists.");
         }
       }
 
@@ -227,11 +211,7 @@ export const userServerService = {
             ),
         });
         if (existingEmail) {
-          const err: any = new Error("Validation error");
-          err.name = "SequelizeUniqueConstraintError";
-          err.errors = [{ message: "email must be unique", path: "email" }];
-          err.fields = { email: validatedData.email };
-          throw err;
+          throw new Error("A record with this email address already exists.");
         }
       }
 

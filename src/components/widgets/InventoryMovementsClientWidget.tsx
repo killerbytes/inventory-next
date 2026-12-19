@@ -2,7 +2,6 @@
 
 import ColorBadge from "@/components/common/ColorBadge";
 import { DataTable } from "@/components/common/DataTable";
-import DateRangePicker from "@/components/common/DateRangePicker";
 import Pager from "@/components/common/Pager";
 import SummaryCard from "@/components/common/SummaryCard";
 import PageHeader from "@/components/layout/PageHeader";
@@ -94,17 +93,29 @@ export default function InventoryMovementsClientWidget({
       columnHelper.accessor((row) => row.combination?.product?.name, {
         id: "combination.product.name",
         header: "Product Name",
-        cell: ({ row }) => (
-          <Link
-            className="flex gap-2 items-center text-primary hover:underline"
-            href={`/products/${row.original.combination?.productId || 1}`}
-          >
-            <ColorBadge colorMap={UNIT_COLOR}>
-              {String(row.original.combination?.unit || "")}
-            </ColorBadge>
-            <span>{row.original.combination?.name}</span>
-          </Link>
-        ),
+        cell: ({ row }) => {
+          const combination = row.original.combination;
+          const label = (
+            <>
+              <ColorBadge colorMap={UNIT_COLOR}>
+                {String(combination?.unit || "")}
+              </ColorBadge>
+              <span>{combination?.name}</span>
+            </>
+          );
+          // Without a product there is nothing to link to; a fallback id would open the wrong product.
+          if (!combination?.productId) {
+            return <span className="flex gap-2 items-center">{label}</span>;
+          }
+          return (
+            <Link
+              className="flex gap-2 items-center text-primary hover:underline"
+              href={`/products/${combination.productId}`}
+            >
+              {label}
+            </Link>
+          );
+        },
       }),
       columnHelper.accessor("type", {
         header: "Type",
